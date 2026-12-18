@@ -23,14 +23,19 @@ fn main() {
         // Every mirror with its country and its speed just now (bytes a second), fastest first.
         "speeds" => {
             let official = sources::official_sources();
-            let mirrors = sources::get_mirrors(&official.mirror);
+            let tested = sources::get_mirrors(&official.mirror);
+            let mut mirrors = tested.clone();
             let mut speeds = vec![None; mirrors.len()];
-            sources::test_mirrors(&mirrors, &official.codename, &std::sync::atomic::AtomicBool::new(false), &mut |found| {
+            sources::test_mirrors(&tested, &official.codename, &std::sync::atomic::AtomicBool::new(false), &mut |found| {
                 match found {
                     sources::Tested::Speed(at, speed) => speeds[at] = speed,
                     sources::Tested::Again(at, speed) => {
                         eprintln!("once more: {} {:?} -> {:?}", mirrors[at].address, speeds[at].map(|s| (s / 1e5).round() / 10.0), speed.map(|s| (s / 1e5).round() / 10.0));
                         speeds[at] = speed;
+                    }
+                    sources::Tested::Moved(at, address) => {
+                        eprintln!("only over https: {} -> {address}", mirrors[at].address);
+                        mirrors[at].address = address;
                     }
                     sources::Tested::Answers(..) => {}
                 }

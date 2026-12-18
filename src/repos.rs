@@ -249,6 +249,8 @@ impl Repos {
         // (The rows and their speeds, by the mirror's place in the list.)
         let rows: Rc<RefCell<Vec<(adw::ActionRow, gtk::Label)>>> = Rc::default();
         let speeds: Rc<RefCell<Vec<Option<f64>>>> = Rc::default();
+        // (The mirrors themselves, for the row of one that turns out to have another address.)
+        let found: Rc<RefCell<Vec<Mirror>>> = Rc::default();
         // (Those that do not work, and so have no row any more.)
         let gone: Rc<RefCell<Vec<bool>>> = Rc::default();
         // (How many answer, and how many of those have their speed.)
@@ -287,8 +289,11 @@ impl Repos {
                 measured,
                 #[strong]
                 gone,
+                #[strong]
+                found,
                 move |said| match said {
                     Said::Found(mirrors) => {
+                        found.replace(mirrors.clone());
                         for row in shown.take() {
                             group.remove(&row);
                         }
@@ -301,6 +306,18 @@ impl Repos {
                             shown.borrow_mut().push(row.clone().upcast());
                             rows.borrow_mut().push((row, speed));
                         }
+                    }
+                    Said::Tested(Tested::Moved(at, address)) => {
+                        // A new row for its https address, to choose like any other: also when
+                        // it is the one in use, whose http address is then no use any more.
+                        let (mut rows, mut found) = (rows.borrow_mut(), found.borrow_mut());
+                        let (Some(known), Some(mirror)) = (rows.get_mut(at), found.get_mut(at)) else { return };
+                        mirror.address = address;
+                        group.remove(&known.0);
+                        shown.borrow_mut().retain(|row| row != known.0.upcast_ref::<gtk::Widget>());
+                        *known = repos.mirror_row(mirror, false);
+                        group.add(&known.0);
+                        shown.borrow_mut().push(known.0.clone().upcast());
                     }
                     Said::Tested(Tested::Answers(at, answers)) => {
                         let rows = rows.borrow();

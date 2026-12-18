@@ -50,7 +50,10 @@ All of it is Rust: four small programs that need nothing beyond Ubuntu's desktop
 - **Software Repositories** (like Linux Mint's Software Sources), five pages:
   Ubuntu (download mirror with a speed test of up to 50 mirrors, those of your country and of
   the countries around it, with "Test Again" at the top; since 0.15.0. The test first looks
-  which mirrors answer (those that do not carry this Ubuntu version are left out), then
+  which mirrors answer apt itself (asked with apt's own downloader, since some mirrors turn
+  apt away on plain http while answering a browser; a http mirror that
+  does is tried over https and offered at that address when it answers there; those that do
+  not carry this Ubuntu version are left out), then
   downloads a big file from each of those for about two seconds, one at a time, with the
   fastest so far always on top, as Mint does; those far slower than the rest are measured once
   more. About a minute and a quarter in all, and up to 20 MB from each mirror; it ends when you

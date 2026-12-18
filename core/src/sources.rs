@@ -481,7 +481,32 @@ pub fn get_mirrors(current: &str) -> Vec<Mirror> {
     mirror_list(current, &lists, MIRRORS)
 }
 
-/// True when the mirror answers and has this Ubuntu version (a quick look at a small file).
+/// apt's own downloader: what it gets from a mirror is what an update will get.
+const APT_HELPER: &str = "/usr/lib/apt/apt-helper";
+
+/// Whether apt itself can fetch this Ubuntu version's signed index from the mirror, the first
+/// file every check for updates asks for (None: no answer in time, worth a second try).
+/// A mirror may answer a browser and still turn apt away: some sit behind a firewall that
+/// blocks apt's name on plain http and only lets it through on https, so asking any other
+/// way than apt does calls such a mirror good when no update can come from it.
+fn apt_fetches(mirror: &str, codename: &str) -> Option<bool> {
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let kept = std::env::temp_dir().join(format!("updates-mirror-{}-{count}", std::process::id()));
+    let (address, file) = (format!("{mirror}dists/{codename}/InRelease"), kept.to_string_lossy().into_owned());
+    let began = Instant::now();
+    let done = crate::run::command(&[APT_HELPER, "-o", "Acquire::http::Timeout=5", "-o", "Acquire::https::Timeout=5", "-o", "Acquire::Retries=0", "download-file", &address, &file], 12);
+    let arrived = std::fs::metadata(&kept).map(|file| file.len() > 0).unwrap_or(false);
+    let _ = std::fs::remove_file(&kept);
+    match done.code {
+        Some(0) => Some(arrived),
+        // (Turned away at once: believed. Given up on after a wait: the line may have dropped.)
+        Some(_) if began.elapsed() < Duration::from_secs(4) => Some(false),
+        _ => None,
+    }
+}
+
+/// True when the mirror answers apt and has this Ubuntu version.
 pub fn mirror_answers(mirror: &str, codename: &str) -> bool {
     if crate::demo() {
         // (Made up, but always the same for a mirror; a few do not answer.)
@@ -489,6 +514,11 @@ pub fn mirror_answers(mirror: &str, codename: &str) -> bool {
         std::thread::sleep(Duration::from_millis(u64::from(200 + sum % 900)));
         return sum % 9 != 0;
     }
+    if std::path::Path::new(APT_HELPER).exists() {
+        let ask = || apt_fetches(mirror, codename);
+        return ask().or_else(ask).unwrap_or(false);
+    }
+    // (No apt-helper: a quick look at a small file instead.)
     // (One that plainly says it has no such file is believed; one that is slow to answer or
     // drops the line gets a second chance.)
     let ask = || {
@@ -572,6 +602,9 @@ pub fn mirror_speed(mirror: &str, codename: &str) -> Option<f64> {
 
 /// What the test of the mirrors has found out, by the mirror's place in the list.
 pub enum Tested {
+    /// It turns apt away at its listed http address and answers at this https one, which is
+    /// its address from here on (told just before its `Answers`).
+    Moved(usize, String),
     /// Whether it answers at all (every mirror gets one of these first).
     Answers(usize, bool),
     /// How fast it is (those that answer, one after the other).
@@ -592,8 +625,18 @@ fn odd_ones(speeds: &[(usize, Option<f64>)]) -> Vec<usize> {
     speeds.iter().filter(|(_, speed)| speed.unwrap_or(0.0) < middle / FAR_SLOWER).map(|(at, _)| *at).collect()
 }
 
+/// The address the mirror answers apt at: its own or, for a http one that does not answer,
+/// the same over https when that does and is not a mirror of the list already (None: neither).
+fn working_address(mirror: &str, codename: &str, list: &[String], answers: &dyn Fn(&str, &str) -> bool) -> Option<String> {
+    if answers(mirror, codename) {
+        return Some(mirror.to_string());
+    }
+    let secure = format!("https://{}", mirror.strip_prefix("http://")?);
+    (!list.contains(&secure) && answers(&secure, codename)).then_some(secure)
+}
+
 /// Tests the mirrors and tells what it finds as it goes: first whether each one answers
-/// (several at a time), then the speed of those that do, one at a time so that they do not
+/// (several at a time; a http one that does not is tried over https), then the speed of those that do, one at a time so that they do not
 /// take the line from each other, then once more the speed of those that came out far slower
 /// than the rest. `stop` ends it early.
 pub fn test_mirrors(mirrors: &[Mirror], codename: &str, stop: &std::sync::atomic::AtomicBool, tell: &mut dyn FnMut(Tested)) {
@@ -606,14 +649,20 @@ pub fn test_mirrors(mirrors: &[Mirror], codename: &str, stop: &std::sync::atomic
         std::thread::spawn(move || loop {
             let at = next.fetch_add(1, Ordering::SeqCst);
             let Some(mirror) = list.get(at) else { break };
-            if found.send((at, mirror_answers(mirror, &codename))).is_err() {
+            if found.send((at, working_address(mirror, &codename, &list, &mirror_answers))).is_err() {
                 break;
             }
         });
     }
     drop(found);
     let mut answering = Vec::new();
-    for (at, answers) in results {
+    let mut list: Vec<String> = list.to_vec();
+    for (at, address) in results {
+        let answers = address.is_some();
+        if let Some(address) = address.filter(|address| *address != list[at]) {
+            list[at] = address.clone();
+            tell(Tested::Moved(at, address));
+        }
         tell(Tested::Answers(at, answers));
         if answers {
             answering.push(at);
@@ -924,6 +973,19 @@ mod tests {
     use super::*;
 
     const UBUNTU: &str = "# Ubuntu's own\nTypes: deb\nURIs: https://mirrors.example.pt/ubuntu\nSuites: stonking stonking-updates stonking-backports\nComponents: main restricted universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n\nTypes: deb\nURIs: http://security.ubuntu.com/ubuntu/\nSuites: stonking-security\nComponents: main restricted universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n";
+
+    #[test]
+    fn http_mirrors_that_only_answer_over_https() {
+        let list = vec!["http://a.pt/ubuntu/".to_string(), "http://b.pt/ubuntu/".to_string(), "https://b.pt/ubuntu/".to_string(), "https://c.pt/ubuntu/".to_string()];
+        let only_secure = |mirror: &str, _: &str| mirror.starts_with("https://");
+        assert_eq!(working_address(&list[0], "stonking", &list, &only_secure), Some("https://a.pt/ubuntu/".to_string()));
+        // (Its https address is a mirror of the list in its own right: not twice.)
+        assert_eq!(working_address(&list[1], "stonking", &list, &only_secure), None);
+        assert_eq!(working_address(&list[3], "stonking", &list, &only_secure), Some(list[3].clone()));
+        assert_eq!(working_address(&list[0], "stonking", &list, &|_, _| true), Some(list[0].clone()));
+        assert_eq!(working_address(&list[0], "stonking", &list, &|_, _| false), None);
+        assert_eq!(working_address(&list[3], "stonking", &list, &|_, _| false), None);
+    }
 
     #[test]
     fn ubuntus_own_sources() {
