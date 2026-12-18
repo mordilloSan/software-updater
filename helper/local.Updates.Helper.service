@@ -1,0 +1,7 @@
+# Lets the system bus start the Software Updater's root helper when the app calls it
+# (through systemd: updates-helper.service).
+[D-BUS Service]
+Name=local.Updates.Helper
+Exec=/usr/local/libexec/updates-app/updates-helper
+User=root
+SystemdService=updates-helper.service

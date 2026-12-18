@@ -88,7 +88,6 @@ impl shell::Window for Ui {
         let switcher = adw::ViewSwitcher::builder().stack(&tabs).policy(adw::ViewSwitcherPolicy::Wide).build();
         let header = adw::HeaderBar::builder().title_widget(&switcher).build();
         let menu = gio::Menu::new();
-        menu.append(Some("Check for Updates"), Some("win.refresh"));
         menu.append(Some("Preferences"), Some("win.preferences"));
         menu.append(Some("Keyboard Shortcuts"), Some("win.shortcuts"));
         menu.append(Some(&format!("About {}", ROLE.title())), Some("win.about"));

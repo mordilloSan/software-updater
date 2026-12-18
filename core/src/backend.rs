@@ -517,20 +517,33 @@ pub fn ubuntu_support_end() -> Option<(String, String)> {
 
 pub const HELPER: &str = "/usr/local/libexec/updates-app/updates-helper";
 
-/// Runs one command of the root helper (which asks for the password).
+/// Runs one command of the root helper: a service on the system bus, which the bus starts when
+/// called and which has polkit ask for the password.
 pub fn run_helper(args: &[&str]) -> Result<(), String> {
+    use glib::variant::ToVariant;
+    const SERVICE: &str = "local.Updates.Helper";
+    // (kernels and repairs take their time, and so may the password)
+    const AN_HOUR_MS: i32 = 3_600_000;
     if demo() {
         return Ok(());
     }
-    let mut command = vec!["pkexec", HELPER];
-    command.extend(args);
-    let said = run::command(&command, 3600);
-    match said.code {
-        Some(0) => Ok(()),
-        // (the password dialog was dismissed, or you may not)
-        Some(126 | 127) => Err("Not changed: authentication was cancelled.".to_string()),
-        Some(code) => Err(said.last_error_line().unwrap_or_else(|| format!("The helper failed (exit {code})."))),
-        None => Err(said.last_error_line().unwrap_or_else(|| "The helper did not finish.".to_string())),
+    let call = || -> Result<(), glib::Error> {
+        let none = gio::Cancellable::NONE;
+        let bus = gio::bus_get_sync(gio::BusType::System, none)?;
+        bus.call_sync(Some(SERVICE), "/local/Updates/Helper", SERVICE, "Run", Some(&(args.to_vec(),).to_variant()), None, gio::DBusCallFlags::NONE, AN_HOUR_MS, none)?;
+        Ok(())
+    };
+    call().map_err(|error| helper_error(gio::DBusError::remote_error(&error).as_deref(), error.message()))
+}
+
+/// What to tell the person when the helper did not do it: `name` is the error's name on the
+/// bus (None: the call itself failed), `said` what came with it.
+fn helper_error(name: Option<&str>, said: &str) -> String {
+    match name {
+        Some("org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.Spawn.ServiceNotFound") => "The Software Updater's helper is not installed.".to_string(),
+        // (GLib puts "GDBus.Error:the.error.Name: " before what the helper said)
+        Some(name) => said.strip_prefix("GDBus.Error:").and_then(|rest| rest.strip_prefix(name)).and_then(|rest| rest.strip_prefix(": ")).unwrap_or(said).to_string(),
+        None => format!("The helper could not be reached: {said}"),
     }
 }
 
@@ -758,6 +771,16 @@ fn demo_updates() -> Vec<Update> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn helper_errors_in_plain_words() {
+        use super::helper_error;
+        let failed = "local.Updates.Helper.Error.Failed";
+        assert_eq!(helper_error(Some(failed), "GDBus.Error:local.Updates.Helper.Error.Failed: E: Unable to locate package x"), "E: Unable to locate package x");
+        assert_eq!(helper_error(Some(failed), "no prefix"), "no prefix");
+        assert_eq!(helper_error(Some("org.freedesktop.DBus.Error.ServiceUnknown"), "GDBus.Error:…"), "The Software Updater's helper is not installed.");
+        assert_eq!(helper_error(None, "Timeout was reached"), "The helper could not be reached: Timeout was reached");
+    }
+
     use super::*;
 
     const GLOBAL: &str = "Package files:\n 100 /var/lib/dpkg/status\n     release a=now\n 500 https://packages.microsoft.com/repos/code stable/main amd64 Packages\n     release o=code stable,a=stable,n=stable,l=code stable,c=main,b=amd64\n     origin packages.microsoft.com\n 500 http://security.ubuntu.com/ubuntu stonking-security/main amd64 Packages\n     release v=26.10,o=Ubuntu,a=stonking-security,n=stonking,l=Ubuntu,c=main,b=amd64\n     origin security.ubuntu.com\n 500 https://mirrors.example.pt/ubuntu stonking-updates/main amd64 Packages\n     release v=26.10,o=Ubuntu,a=stonking-updates,n=stonking,l=Ubuntu,c=main,b=amd64\n     origin mirrors.example.pt\n 500 https://example.org/apt ./ Packages\n     release o=,a=,l=\n     origin example.org\nPinned packages:\n";

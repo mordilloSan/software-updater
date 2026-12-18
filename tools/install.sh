@@ -4,7 +4,6 @@
 # itself the same way from its own folder, ../software-store; the two share nothing but the
 # folder they are installed in.)
 #   On this laptop:              sudo sh tools/install.sh
-#   From autoinstall.yaml:       sh tools/install.sh /target      (installs into the new system)
 # Everything is a Rust program: build them first with tools/build.sh (they land in .build/dist/).
 # They need no package beyond Ubuntu's desktop (GTK 4, libadwaita, PackageKit, Flatpak).
 # Running it again updates the app and keeps your settings.
@@ -38,9 +37,15 @@ chmod 644 "$R/usr/local/share/applications/local.SoftwareUpdater.desktop"
 sed "s|@BIN@|/usr/local/bin|" "$SRC/data/local.Updates.Tray.desktop.in" > "$R/etc/xdg/autostart/local.Updates.Tray.desktop"
 chmod 644 "$R/etc/xdg/autostart/local.Updates.Tray.desktop"
 
-# Settings: root helper + its password rule, and the battery check used by automatic updates.
+# Settings: the root helper, a service on the system bus (local.Updates.Helper) that the bus
+# starts when the app calls it: the program, its password rules (polkit), who may own and call
+# its name on the bus, and how the bus starts it (through systemd). Then the battery check
+# used by automatic updates.
 install -D -m 755 "$SRC/.build/dist/updates-helper" "$R/usr/local/libexec/updates-app/updates-helper"
 install -D -m 644 "$SRC/helper/local.Updates.policy" "$R/usr/share/polkit-1/actions/local.Updates.policy"
+install -D -m 644 "$SRC/helper/local.Updates.Helper.conf" "$R/etc/dbus-1/system.d/local.Updates.Helper.conf"
+install -D -m 644 "$SRC/helper/local.Updates.Helper.service" "$R/usr/share/dbus-1/system-services/local.Updates.Helper.service"
+install -D -m 644 "$SRC/helper/updates-helper.service" "$R/etc/systemd/system/updates-helper.service"
 install -m 755 "$SRC/helper/apt-power-ok" "$R/usr/local/bin/apt-power-ok"
 install -d "$R/etc/default"
 [ -e "$R/etc/default/apt-power-ok" ] || printf '%s\n' \
@@ -57,6 +62,9 @@ if [ -n "$R" ]; then
   [ $new_timer = yes ] && systemctl --root="$R" enable flatpak-update.timer
 else
   systemctl daemon-reload
+  # (the bus learns the helper's name, and a helper of the version before this one ends)
+  systemctl reload dbus.service 2>/dev/null || true
+  systemctl stop updates-helper.service 2>/dev/null || true
   [ $new_timer = yes ] && systemctl enable --now flatpak-update.timer
 fi
 echo "Software Updater installed."

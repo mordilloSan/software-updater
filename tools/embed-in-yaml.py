@@ -1,8 +1,3 @@
-#!/usr/bin/python3 -I
-"""Pack the Software Updater into autoinstall.yaml, so the reinstall needs no download for it.
-
-usage: tools/embed-in-yaml.py path/to/autoinstall.yaml
-
 Replaces everything between this app's two marker lines with a late-command that unpacks the
 app and runs its tools/install.sh into /target. Run it again after changing the app. (The
 Software Store packs itself the same way, into a block of its own, from ../software-store.)
@@ -24,6 +19,7 @@ END = f"    # <<< {NAME}\n"
 OLD = "updates-app"
 
 FILES = ["tools/install.sh", "helper/local.Updates.policy", "helper/apt-power-ok",
+         "helper/local.Updates.Helper.conf", "helper/local.Updates.Helper.service", "helper/updates-helper.service",
          "data/local.SoftwareUpdater.desktop.in", "data/local.Updates.Tray.desktop.in",
          "data/systemd/flatpak-update.service", "data/systemd/flatpak-update.timer"]
 # The programs (all Rust), built by tools/build.sh.

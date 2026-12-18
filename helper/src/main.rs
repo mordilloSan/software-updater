@@ -1,21 +1,25 @@
 //! Root helper for the Updates app: changes update settings and software sources.
 //!
-//! Runs through pkexec (polkit action local.Updates.change-settings) and accepts only the
-//! commands in USAGE. Everything it is given is checked letter by letter (check.rs) before it
-//! is used, and every changed file is first copied to /var/backups/updates-app.
+//! A service on the system bus (service.rs: local.Updates.Helper, started by the bus when the
+//! app calls it, gone a minute later). It accepts only the commands in USAGE, and asks polkit
+//! before each one whether the caller may (the rules are in local.Updates.policy). Everything
+//! it is given is checked letter by letter (check.rs) before it is used, and every changed
+//! file is first copied to /var/backups/updates-app.
 
 mod check;
 mod files;
 mod packages;
+mod service;
 mod sources;
 
 use std::process::Command;
 
 use files::Paths;
 
-const USAGE: &str = "Root helper for the Updates app: changes update settings and software sources.
+pub const USAGE: &str = "Root helper for the Updates app: changes update settings and software sources.
 
-Runs through pkexec (polkit action local.Updates.change-settings). Accepts only:
+A service on the system bus, started by the bus itself: local.Updates.Helper, object
+/local/Updates/Helper, method Run(command: as). polkit asks for the password. Run accepts only:
   Automatic updates
     security on|off            Ubuntu security updates (off also turns the other .deb updates off)
     deb on|off                 all other .deb updates too (on also turns security updates on)
@@ -51,8 +55,6 @@ Every changed file is first copied to /var/backups/updates-app.";
 pub enum Stop {
     Because(String),
     Usage,
-    /// End with this exit code, saying nothing more.
-    Code(i32),
 }
 
 pub type Done = Result<(), Stop>;
@@ -106,7 +108,7 @@ fn on_off(value: &str) -> Result<bool, Stop> {
     }
 }
 
-fn act(args: &[&str]) -> Done {
+pub fn act(args: &[&str]) -> Done {
     let paths = Paths::system();
     match args {
         ["security", value] => {
@@ -121,8 +123,7 @@ fn act(args: &[&str]) -> Done {
         }
         ["flatpak", value] => {
             let action = if on_off(value)? { "enable" } else { "disable" };
-            let status = command(&["systemctl", action, "--now", files::FLATPAK_TIMER]).status();
-            Err(Stop::Code(status.ok().and_then(|status| status.code()).unwrap_or(1)))
+            run(&["systemctl", action, "--now", files::FLATPAK_TIMER]).map(|_| ())
         }
         ["battery", value] => files::battery(&paths, value),
         ["official", mirror, components, pockets, source] => sources::official(&paths, mirror, components, pockets, source),
@@ -152,23 +153,25 @@ pub fn apt(args: &[&str]) -> Done {
 }
 
 fn main() {
-    // SAFETY: geteuid only reads this process's own identity; it cannot fail.
-    if unsafe { libc::geteuid() } != 0 {
-        eprintln!("updates-helper must run as root (through pkexec)");
-        std::process::exit(1);
-    }
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    match act(&args) {
-        Ok(()) => {}
-        Err(Stop::Because(why)) => {
-            eprintln!("{why}");
-            std::process::exit(1);
+    match std::env::args().nth(1).as_deref() {
+        None => {}
+        Some("--help") => {
+            println!("{USAGE}");
+            return;
         }
-        Err(Stop::Usage) => {
-            eprintln!("{USAGE}");
+        // (a window of an earlier version, still open, starts it with a command: that must not look done)
+        Some(_) => {
+            eprintln!("updates-helper takes its commands over the system bus (--help says more). Close the Software Updater and open it again.");
             std::process::exit(2);
         }
-        Err(Stop::Code(code)) => std::process::exit(code),
+    }
+    // SAFETY: geteuid only reads this process's own identity; it cannot fail.
+    if unsafe { libc::geteuid() } != 0 {
+        eprintln!("updates-helper must run as root (the system bus starts it; --help says more)");
+        std::process::exit(1);
+    }
+    if let Err(why) = service::run() {
+        eprintln!("updates-helper: {why}");
+        std::process::exit(1);
     }
 }

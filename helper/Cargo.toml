@@ -6,6 +6,9 @@ description = "Root helper of the Updates app: changes update settings and softw
 license = "MIT"
 publish = false
 
-# It runs as root, so it is kept small: the standard library, and libc for two system calls.
+# It runs as root, so it is kept small: the standard library, libc for two system calls, and
+# GLib's D-Bus (gio, the library PackageKit itself is built on) to be a service on the system bus.
 [dependencies]
 libc = "0.2"
+gio = "0.22"
+glib = "0.22"

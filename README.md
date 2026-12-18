@@ -15,7 +15,7 @@ All of it is Rust: four small programs that need nothing beyond Ubuntu's desktop
   Repositories, Linux Kernels, Maintenance and Firmware. Each opens as a page in the window
   with a back arrow (Repositories has its five sections as tabs at the top); popups are kept
   for Preferences and short questions.
-- **Main menu**: Check for Updates, Preferences, Keyboard Shortcuts, About.
+- **Main menu**: Preferences, Keyboard Shortcuts, About.
 
 
 ## The Updates tab
@@ -106,12 +106,9 @@ updates-tray               # the top-bar icon (starts by itself at login); --sta
 `make build` runs `tools/build.sh` and `make install` then runs `sudo sh tools/install.sh`.
 `tools/install.sh` puts the programs in `/usr/local/lib/updates-app`, the commands in
 `/usr/local/bin`, the menu entry and the login start-up entry of the icon, the settings helper
-and its password rule, the battery check, and the daily Flatpak update timer (switched on the
-first time only). It removes what earlier versions left: the "Updates" menu entry and the
+(a service on the system bus) with its password rules, the battery check, and the daily
+Flatpak update timer (switched on the first time only). It removes what earlier versions left: the "Updates" menu entry and the
 `software-manager` command.
-`autoinstall.yaml` (on the Ventoy stick) runs the same script during a reinstall: after changing
-the app, run `tools/embed-in-yaml.py PATH/autoinstall.yaml` to pack the new version into its own
-block of the YAML (the built programs included, so a reinstall needs no Rust tools).
 
 Building needs, on the computer that builds only: `sudo apt install cargo pkg-config
 libgtk-4-dev libadwaita-1-dev`. The built programs use only libraries the desktop already has.
@@ -128,7 +125,7 @@ The top-bar icon replaces the earlier notifier scripts (`update-notify`, `releas
 `systemctl --user enable --now update-notify.path update-notify.service reboot-required-notify.path release-notify.timer`
 
 Needs, when running: GTK 4, libadwaita, PackageKit, apt, dpkg, gpg and flatpak: all part of
-Ubuntu 26.10's desktop (`autoinstall.yaml` names packagekit and flatpak).
+Ubuntu 26.10's desktop
 
 ## Testing aids
 
@@ -169,10 +166,17 @@ Ubuntu 26.10's desktop (`autoinstall.yaml` names packagekit and flatpak).
   in words; `src/bin/updates-check.rs` the checks the icon asks for, answered as JSON
 - `helper/`: root helper `updates-helper` for the automatic-update settings, the software
   sources and keys, held-back packages and Flatpak apps, kernel removal and installation, and
-  maintenance (run via pkexec; it accepts only a fixed set of commands and checks every value;
-  it uses no library beyond the system's C library): `src/check.rs` the value checks,
+  maintenance. It is a service on the system bus, `local.Updates.Helper`, with one method,
+  `Run(command)`: the bus starts it when the window calls it, and it ends by itself a minute
+  after its last call. It accepts only a fixed set of commands, asks polkit before each one
+  whether the caller may, and checks every value; beyond the system's C library it uses only
+  GLib's D-Bus (`gio`). `src/service.rs` the service, `src/check.rs` the value checks,
   `src/files.rs` safe file writing and backups, `src/sources.rs`, `src/packages.rs`;
-  `local.Updates.policy` its password rule (polkit); `apt-power-ok` the battery check for
+  `local.Updates.policy` its password rules (polkit), one for each kind of change: update
+  settings, software sources, held-back updates, packages and kernels;
+  `local.Updates.Helper.conf` who may own and call its name on the bus;
+  `local.Updates.Helper.service` and `updates-helper.service` how the bus starts it (through
+  systemd); `apt-power-ok` the battery check for
   automatic updates, minimum in `/etc/default/apt-power-ok`
 - `tray/`: the top-bar icon and notifications, program `updates-tray`: `src/main.rs` the loop
   and its timers, `src/icon.rs` the icon and menu, `src/bus.rs` notifications and network
@@ -186,7 +190,6 @@ Ubuntu 26.10's desktop (`autoinstall.yaml` names packagekit and flatpak).
 - `Makefile`: the everyday commands (`make help`, `dev`, `build`, `install`), which run the
   scripts in `tools/`
 - `tools/build.sh` builds the programs into `.build/dist/`; `tools/install.sh` installs them;
-  `tools/embed-in-yaml.py` packs them into `autoinstall.yaml`
 
 ## Not done yet
 

@@ -1,18 +1,49 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The password rules of the Software Updater's root helper (the service local.Updates.Helper
+     on the system bus): one for each kind of change. Each asks once, then remembers for a few
+     minutes. -->
 <policyconfig>
   <vendor>Software</vendor>
   <action id="local.Updates.change-settings">
-    <description>Change update settings, software sources and system packages</description>
-    <message>Authentication is required to change update settings, software sources or system packages</message>
+    <description>Change the automatic-update settings</description>
+    <message>Authentication is required to change the automatic-update settings</message>
     <icon_name>software-update-available</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
-      <!-- Asks once, then remembers for a few minutes. -->
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/libexec/updates-app/updates-helper</annotate>
+  </action>
+  <action id="local.Updates.change-sources">
+    <description>Change software sources and their signing keys</description>
+    <message>Authentication is required to change software sources</message>
+    <icon_name>software-update-available</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="local.Updates.hold-back">
+    <description>Hold updates back, or release them</description>
+    <message>Authentication is required to hold an update back or release it</message>
+    <icon_name>software-update-available</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="local.Updates.change-packages">
+    <description>Remove or install kernels, and clean up or repair packages</description>
+    <message>Authentication is required to change system packages</message>
+    <icon_name>software-update-available</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
   </action>
 </policyconfig>

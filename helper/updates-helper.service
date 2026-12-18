@@ -1,0 +1,9 @@
+# The Software Updater's root helper: started by the system bus when the app calls it
+# (local.Updates.Helper), it ends by itself a minute after its last call.
+[Unit]
+Description=Software Updater helper (update settings, software sources, kernels, maintenance)
+
+[Service]
+Type=dbus
+BusName=local.Updates.Helper
+ExecStart=/usr/local/libexec/updates-app/updates-helper

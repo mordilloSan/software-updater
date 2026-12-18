@@ -1165,6 +1165,8 @@ dependencies = [
 name = "updates-helper"
 version = "0.23.0"
 dependencies = [
+ "gio",
+ "glib",
  "libc",
 ]
 
