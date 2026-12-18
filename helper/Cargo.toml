@@ -1,0 +1,11 @@
+[package]
+name = "updates-helper"
+version = "0.23.0"
+edition = "2021"
+description = "Root helper of the Updates app: changes update settings and software sources"
+license = "MIT"
+publish = false
+
+# It runs as root, so it is kept small: the standard library, and libc for two system calls.
+[dependencies]
+libc = "0.2"

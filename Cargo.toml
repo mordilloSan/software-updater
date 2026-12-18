@@ -1,0 +1,26 @@
+[package]
+name = "software-updater"
+version = "0.23.0"
+edition = "2021"
+description = "Software Updater: keep everything up to date, and look after where software comes from"
+license = "MIT"
+publish = false
+
+[dependencies]
+updates-core = { path = "core" }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
+serde_json = "1"
+
+# Its other parts, built with it: the update logic and the checks (core/), the root helper
+# (helper/) and the top-bar icon (tray/).
+[workspace]
+members = [".", "core", "helper", "tray"]
+resolver = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Lets the automatic apt updates run on AC power, or on battery with at least MIN % charge.
+# Used as ExecCondition= by apt-daily.service and apt-daily-upgrade.service:
+# a non-zero exit skips that run quietly (it tries again at the next timer).
+MIN=50
+# The Updates app can change it in /etc/default/apt-power-ok (MIN=0-100; 101 = only when plugged in).
+v=$(sed -n 's/^MIN=\([0-9][0-9]*\)$/\1/p' /etc/default/apt-power-ok 2>/dev/null | tail -n 1)
+[ -n "$v" ] && MIN=$v
+SYS=${APT_POWER_SYSFS:-/sys/class/power_supply}
+battery=0
+for ps in "$SYS"/*; do
+  [ -r "$ps/type" ] || continue
+  case "$(cat "$ps/type")" in
+    Mains|USB)
+      [ "$(cat "$ps/online" 2>/dev/null)" = 1 ] && exit 0 ;;
+    Battery)
+      [ "$(cat "$ps/scope" 2>/dev/null)" = Device ] && continue   # mouse, headset, ...
+      battery=1
+      cap=$(cat "$ps/capacity" 2>/dev/null)
+      [ -n "$cap" ] && [ "$cap" -ge "$MIN" ] 2>/dev/null && exit 0 ;;
+  esac
+done
+[ "$battery" = 0 ] && exit 0   # no laptop battery (desktop, VM)
+echo "On battery below ${MIN}%: skipping automatic updates"
+exit 1

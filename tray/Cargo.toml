@@ -1,0 +1,15 @@
+[package]
+name = "updates-tray"
+version = "0.23.0"
+edition = "2021"
+description = "Top-bar icon of the Updates app: update status and notifications"
+license = "MIT"
+publish = false
+
+[dependencies]
+ksni = { version = "0.3", features = ["ayatana"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+tokio = { version = "1", features = ["rt", "macros", "time", "process", "sync", "signal"] }
+inotify = "0.11"
+futures-util = { version = "0.3", default-features = false }
+serde_json = "1"

@@ -1,0 +1,3 @@
+# Build output goes into the hidden .build/ folder (.build/target), out of sight in Files.
+[build]
+target-dir = ".build/target"

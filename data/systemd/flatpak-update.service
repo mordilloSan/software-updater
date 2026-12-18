@@ -1,0 +1,18 @@
+[Unit]
+Description=Install Flatpak app updates (Updates app: automatic Flatpak updates)
+Documentation=man:flatpak-update(1)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/usr/bin/flatpak
+
+[Service]
+Type=oneshot
+# Same rule as the automatic .deb updates: on AC power, or on battery above the minimum charge.
+ExecCondition=/usr/local/bin/apt-power-ok
+# Flathub's list of apps first, so the Software app opens with a fresh one ("-": a failure
+# here does not stop the updates).
+ExecStart=-/usr/bin/flatpak update --system --appstream --noninteractive
+ExecStart=/usr/bin/flatpak update --system --noninteractive --assumeyes
+ExecStart=/usr/bin/flatpak uninstall --system --unused --noninteractive --assumeyes
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Updates (top-bar icon)
+Comment=Update status in the top bar and update notifications
+Exec=@BIN@/updates-tray
+Icon=software-store
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

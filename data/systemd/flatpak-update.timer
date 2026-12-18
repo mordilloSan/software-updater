@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Flatpak app updates (Updates app setting)
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+# If the laptop was off, run soon after the next start.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

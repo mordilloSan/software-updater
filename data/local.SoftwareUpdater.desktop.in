@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Software Updater
+Comment=Install updates, and look after software sources, Linux kernels, maintenance and firmware
+Keywords=update;updates;upgrade;software;repository;repositories;sources;ppa;kernel;firmware;bios;maintenance;
+Exec=@BIN@/software-updater
+Icon=software-updater
+Categories=System;PackageManager;GTK;
+StartupNotify=true
+Actions=history;
+
+[Desktop Action history]
+Name=Update History
+Exec=@BIN@/software-updater --page=history

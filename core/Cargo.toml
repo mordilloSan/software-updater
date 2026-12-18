@@ -1,0 +1,13 @@
+[package]
+name = "updates-core"
+version = "0.23.0"
+edition = "2021"
+description = "What the Updates app knows and does, without a window: updates, history, sources, kernels, maintenance"
+license = "MIT"
+publish = false
+
+[dependencies]
+gio = "0.22"
+glib = "0.22"
+flate2 = "1"
+serde_json = "1"
