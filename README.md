@@ -89,14 +89,18 @@ All of it is Rust: four small programs that need nothing beyond Ubuntu's desktop
 ## Install and run
 
 ```bash
-tools/build.sh             # builds the four programs into .build/dist/ (as yourself, not with sudo)
-sudo sh tools/install.sh   # installs or updates it for every user (keeps your settings)
+make                       # lists these commands (run them as yourself, not with sudo)
+make dev                   # builds a debug copy and opens its window, apart from the installed one
+make build                 # builds the four programs for release into .build/dist/
+make install               # builds, then installs or updates it for every user (asks for your
+                           #   password, keeps your settings)
 software-updater           # the window (also: --page=updates, history, system, settings,
                            #   repositories, kernels, maintenance, firmware); --firmware, --version
 updates                    # an older name of software-updater
 updates-tray               # the top-bar icon (starts by itself at login); --status says what it sees
 ```
 
+`make build` runs `tools/build.sh` and `make install` then runs `sudo sh tools/install.sh`.
 `tools/install.sh` puts the programs in `/usr/local/lib/updates-app`, the commands in
 `/usr/local/bin`, the menu entry and the login start-up entry of the icon, the settings helper
 and its password rule, the battery check, and the daily Flatpak update timer (switched on the
@@ -109,8 +113,11 @@ block of the YAML (the built programs included, so a reinstall needs no Rust too
 Building needs, on the computer that builds only: `sudo apt install cargo pkg-config
 libgtk-4-dev libadwaita-1-dev`. The built programs use only libraries the desktop already has.
 
-While developing, `.build/target/release/software-updater` runs straight from this folder, and so
-does the icon, which looks for `software-updater` and `updates-check` beside itself:
+While developing, `make dev` opens the window straight from this folder, showing your real
+updates (Install Updates really installs them). `make dev DEMO=1` is play mode: made-up updates,
+nothing changes. `make dev PAGE=history` starts on another page (the pages are listed under
+Testing aids). The release build runs from this folder too, `.build/target/release/software-updater`,
+and so does the icon, which looks for `software-updater` and `updates-check` beside itself:
 `.build/target/release/updates-tray`.
 
 The top-bar icon replaces the earlier notifier scripts (`update-notify`, `release-notify`,
@@ -173,6 +180,8 @@ Ubuntu 26.10's desktop (`autoinstall.yaml` names packagekit and flatpak).
 - `Cargo.toml`, `Cargo.lock`: the four programs as one project; `.cargo/config.toml` puts the
   build output in the hidden `.build/` folder (`.build/target/` Rust's own, `.build/dist/` the
   finished programs)
+- `Makefile`: the everyday commands (`make help`, `dev`, `build`, `install`), which run the
+  scripts in `tools/`
 - `tools/build.sh` builds the programs into `.build/dist/`; `tools/install.sh` installs them;
   `tools/embed-in-yaml.py` packs them into `autoinstall.yaml`
 
